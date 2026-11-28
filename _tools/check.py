@@ -55,7 +55,7 @@ for spec_path in sorted(glob.glob(os.path.join(SRC, 'tools', '*', 'spec.json')))
     if not spec.get('sources'):
         warnings.append(f'{tag} 出典なし(四則演算だけのツールならOK。事実・制度・相場を含むなら出典必須)')
     placeholders = re.findall(r'\{(\w+)\}', spec.get('share', ''))
-    if not placeholders:
+    if spec.get('kind') != 'checker' and not placeholders:
         errors.append(f'{tag} 共有文に結果の差し込み({{...}})がない')
 
     page_path = os.path.join(APP, slug, 'index.html')
@@ -103,7 +103,7 @@ for page_path in pages:
             errors.append(f'[{rel}] リンク切れ: {ref}')
 
 # 入力値をURLに載せない(GA4にURLとして記録されるため)
-for js in glob.glob(os.path.join(APP, 'assets', '*.js')) + glob.glob(os.path.join(SRC, 'tools', '*', 'calc.js')):
+for js in glob.glob(os.path.join(APP, 'assets', '*.js')) + glob.glob(os.path.join(SRC, 'tools', '*', 'calc.js')) + glob.glob(os.path.join(SRC, 'tools', '*', 'checker.js')):
     src = read(js)
     if re.search(r'(location\.(hash|search)\s*=|history\.(push|replace)State)', src):
         errors.append(f'[{os.path.relpath(js, APP)}] URLを書き換える処理がある(入力値をURLに載せない)')

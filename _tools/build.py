@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.parse
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -113,7 +114,7 @@ def make_og(path, title, sub):
     img.save(path, optimize=True)
 
 
-def head(title, description, canonical, prefix, og_image, noindex=False, extra=''):
+def head(title, description, canonical, prefix, og_image, noindex=False, extra='', icon='🧮'):
     a = lambda name: f'{prefix}assets/{name}?v={asset_hash(os.path.join(APP, "assets", name))}'
     robots = '<meta name="robots" content="noindex">\n' if noindex else ''
     return f'''<!DOCTYPE html>
@@ -136,7 +137,7 @@ def head(title, description, canonical, prefix, og_image, noindex=False, extra='
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@{SITE['x_handle']}">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%AE%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E{urllib.parse.quote(icon)}%3C/text%3E%3C/svg%3E">
 <meta name="theme-color" content="#f7f7f4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#15181b" media="(prefers-color-scheme: dark)">
 <script src="{a('theme-init.js')}"></script>
@@ -151,11 +152,11 @@ def head(title, description, canonical, prefix, og_image, noindex=False, extra='
 '''
 
 
-def foot(prefix, scripts=(), note=''):
+def foot(prefix, scripts=(), note='', disclaimer='計算結果は入力値にもとづく目安です。大事な判断の前には、公式の情報もあわせて確認してください。'):
     a = lambda name: f'{prefix}assets/{name}?v={asset_hash(os.path.join(APP, "assets", name))}'
     tags = ''.join(f'<script src="{s}"></script>\n' for s in scripts)
     return f'''<footer class="site-footer"><div class="wrap">
-  {note}<p>計算結果は入力値にもとづく目安です。大事な判断の前には、公式の情報もあわせて確認してください。文章の作成にAIを活用しています。</p>
+  {note}<p>{disclaimer}文章の作成にAIを活用しています。</p>
   <p><a href="{prefix}about/">運営者・プライバシーポリシー</a> / 運営: <a href="{X_URL}" rel="noopener" data-track="follow_click">@{SITE['x_handle']}</a></p>
   <p>同じ作者のサイト: <a href="https://uuhai0625.github.io/life-event-calculators/" data-track="sister_click">相場ノート(ご祝儀・香典の相場)</a> / <a href="https://uuhai0625.github.io/side-hustle-calculators/" data-track="sister_click">AI副業そろばん</a> / <a href="https://uuhai0625.github.io/" data-track="sister_click">作品一覧</a></p>
 </div></footer>
@@ -226,7 +227,7 @@ def table_html(t, today):
 def tool_page(t, tools, today):
     url = f'{BASE}{t["slug"]}/'
     # 関連リンク: 同じカテゴリは全部、残りの枠はページごとに開始位置をずらして選ぶ(被リンクの偏りを防ぐ)
-    live = [o for o in tools if not o.get('draft')]
+    live = [o for o in tools if not o.get('draft') and o.get('kind') != 'checker']
     # 11/20の判定後は、追加ツール(late)も元の12本の関連リンクに入れる。specのseeに書いたページは先頭に出す
     see = t.get('see', [])
     same = [o for o in live if o is not t and o['category'] == t['category']]
@@ -235,7 +236,7 @@ def tool_page(t, tools, today):
     if others:
         k = (live.index(t) if t in live else 0) % len(others)
         others = others[k:] + others[:k]
-    related = same + others
+    related = [] if t.get('kind') == 'checker' else same + others
     related_html = ''.join(
         f'<li><a href="../{o["slug"]}/">{o["icon"]} {esc(o["h1"])}</a></li>' for o in related[:8])
     faq_html = ''.join(
@@ -245,7 +246,12 @@ def tool_page(t, tools, today):
             f'<li><a href="{esc(s["url"])}" rel="noopener">{esc(s["name"])}</a>'
             + (f'({esc(s["note"])})' if s.get('note') else '') + '</li>' for s in t['sources']) + '</ul>'
     else:
-        src_html = '<p>この計算は入力値どうしの四則演算だけで、外部のデータは使っていません。</p>'
+        src_html = ('<p>このツールは、貼った文字を比べるだけで、外部のデータは使っていません。</p>' if t.get('kind') == 'checker'
+                    else '<p>この計算は入力値どうしの四則演算だけで、外部のデータは使っていません。</p>')
+    if t.get('note_link'):
+        nl = t['note_link']
+        src_html += (f'\n    <p class="note-link">関連: <a href="{esc(nl["url"])}" rel="noopener" data-track="note_click">'
+                     f'{esc(nl["text"])}</a>(noteの無料記事)</p>')
 
     schema = [
         ld({
@@ -265,7 +271,9 @@ def tool_page(t, tools, today):
         }),
     ]
     make_og(os.path.join(APP, 'og', f'{t["slug"]}.png'), t['h1'], SITE['name'])
-    calc_v = asset_hash(os.path.join(t['_dir'], 'calc.js'))
+    is_checker = t.get('kind') == 'checker'
+    js_name = 'checker.js' if is_checker else 'calc.js'
+    calc_v = asset_hash(os.path.join(t['_dir'], js_name))
     # 結果の下のリンク。rakutenは楽天アフィリエイトの「URLからリンク作成」で作ったHTMLをそのまま段階ごとに埋め込み、
     # 結果に合う段階だけを表示する(規約上、生成されたHTMLはリンクの文言以外を変えない。計測はリンクの外側で拾う)。urlなら普通のリンク
     shop = t.get('shop') or {}
@@ -316,15 +324,7 @@ def tool_page(t, tools, today):
     privacy = (f'結果を表示すると、楽天市場の商品を出すために、結果に応じた検索語(例: 「{esc(rk_kws[len(rk_kws) // 2])}」。入力した値と同じ数字になることがあります)を楽天に送ります。ほかに結果の数字が外部に渡るのは、シェアボタンか楽天市場へのリンク(PR)を押したときだけです。' if rk and rk.get('by')
                else f'楽天市場の商品を出すために、決まった検索語(「{esc(rk_kws[0])}」)を楽天に送ります。結果の数字は送りません。結果の一文が外部に渡るのは、シェアボタンを押したときだけです。' if rk
                else 'シェアボタンを押したときだけ、結果の一文がXの投稿画面に渡ります。')
-    body = f'''<main class="wrap" id="main">
-  <nav class="breadcrumb" aria-label="パンくずリスト"><a href="../">{esc(SITE['name'])}</a> › <span aria-current="page">{esc(t['h1'])}</span></nav>
-  <h1>{esc(t['h1'])}</h1>
-  <p class="lead">{esc(t['description'])}</p>
-  <p class="updated">最終更新: <time datetime="{t['updated']}">{jp_date(t['updated'])}</time></p>{pr_top}
-  <p class="tldr">{esc(t['tldr'])}</p>
-  <p class="privacy-note">🔒 入力した数字はこの端末の中だけで計算し、サーバーには送りません。{privacy}</p>
-
-  <div class="calc">
+    main_block = '' if is_checker else f'''  <div class="calc">
     <form class="card calc-input" id="calc-form" method="dialog" data-share="{esc(t['share'])}" novalidate>
       {''.join(field_html(f) for f in t['inputs'])}
       <button class="btn btn-block btn-calc" type="submit">結果を見る</button>
@@ -350,13 +350,46 @@ def tool_page(t, tools, today):
       <p class="sr-only" id="result-live" aria-live="polite"></p>
     </section>
   </div>
+'''
+    if is_checker:
+        main_block = f'''  <div class="checker">
+    <form class="card checker-input" id="checker-form" method="dialog" novalidate>
+      <div class="checker-grid">
+        <div class="field"><label for="in-draft">下書き(「」で囲んだ引用を調べます)</label><textarea id="in-draft" name="draft" rows="10" maxlength="200000" spellcheck="false" autocomplete="off" placeholder="例: 公式ページには「この機能は、オンとオフを設定で切り替えられます」と書かれています。"></textarea></div>
+        <div class="field"><label for="in-source">原文(引用元の本文)</label><textarea id="in-source" name="source" rows="10" maxlength="200000" spellcheck="false" autocomplete="off" placeholder="例: この機能は、オンとオフを設定から切り替えられます。"></textarea></div>
+      </div>
+      <div class="checker-actions">
+        <button class="btn btn-calc" type="submit" id="checker-run">照合する</button>
+        <button class="btn btn-sub" type="button" id="checker-sample">見本を入れて試す</button>
+        <button class="btn btn-sub btn-quiet" type="button" id="checker-clear">貼った文章を消す</button>
+      </div>
+    </form>
+    <section class="card checker-output" id="checker-result" aria-labelledby="checker-result-h" hidden>
+      <h2 id="checker-result-h" tabindex="-1">照合の結果</h2>
+      <div id="checker-body"></div>
+    </section>
+    <p class="maker">作った人: <a href="{X_URL}" rel="noopener" data-track="follow_click">@{SITE['x_handle']}</a>(個人開発)</p>
+  </div>
+'''
+    privacy_note = ('🔒 貼った文章はこの端末の中だけで照合し、サーバーには送りません。保存もしません。' if is_checker
+                    else f'🔒 入力した数字はこの端末の中だけで計算し、サーバーには送りません。{privacy}')
+    h_use, h_rule, h_ex = (('の使い方', 'のしくみ(ルール)', 'の例') if is_checker else ('計算の使い方', 'の計算式', 'の計算例'))
+    body = f'''<main class="wrap" id="main">
+  <nav class="breadcrumb" aria-label="パンくずリスト"><a href="../">{esc(SITE['name'])}</a> › <span aria-current="page">{esc(t['h1'])}</span></nav>
+  <h1>{esc(t['h1'])}</h1>
+  <p class="lead">{esc(t['description'])}</p>
+  <p class="updated">最終更新: <time datetime="{t['updated']}">{jp_date(t['updated'])}</time></p>{pr_top}
+  <p class="tldr">{esc(t['tldr'])}</p>
+  <p class="privacy-note">{privacy_note}</p>
+
+{main_block}
 
   <section class="content">{checks_html}
-    <h2>{esc(t['kw'])}計算の使い方</h2>
+    <h2>{esc(t['kw'])}{h_use}</h2>
     {t['howto_html']}
-    <h2>{esc(t['kw'])}の計算式</h2>
+    <h2>{esc(t['kw'])}{h_rule}</h2>
     {t['formula_html']}
-    <h2>{esc(t['kw'])}の計算例</h2>
+    <h2>{esc(t['kw'])}{h_ex}</h2>
     {t['example_html']}{table_html(t, today)}
     <h2>{esc(t['kw'])}のよくある質問</h2>
     <div class="faq">{faq_html}</div>
@@ -365,14 +398,16 @@ def tool_page(t, tools, today):
   </section>
 ''' + (f'''
   <section class="content">
-    <h2>ほかの計算ツール</h2>
+    <h2>{'ほかのツール' if is_checker else 'ほかの計算ツール'}</h2>
     <ul class="related">{related_html}</ul>
   </section>
 ''' if related_html else '') + '</main>\n'
     # 検索結果・AI検索の要約向けに、metaの説明文だけ「無料・登録不要」と中身の要点を足す(画面のリード文は変えない。11/20 Bingの「説明文が短い」への対応)
-    return (head(t['title'], t['description'] + '無料・登録不要で使えます。計算式と計算例つき。', url, '../', f'{BASE}og/{t["slug"]}.png',
-                 noindex=t.get('draft', False), extra='\n'.join(schema) + '\n')
-            + body + foot('../', [f'calc.js?v={calc_v}'], pr_note))
+    meta_desc = t['description'] + ('無料・登録不要で使えます。照合のルールと例つき。' if is_checker else '無料・登録不要で使えます。計算式と計算例つき。')
+    return (head(t['title'], meta_desc, url, '../', f'{BASE}og/{t["slug"]}.png',
+                 noindex=t.get('draft', False), extra='\n'.join(schema) + '\n', icon=t['icon'] if is_checker else '🧮')
+            + body + foot('../', [f'{js_name}?v={calc_v}'], pr_note,
+                          **({'disclaimer': '照合の結果は、文字が原文と一致するかだけの目安です。意味や出典の正しさは、原文で確認してください。'} if is_checker else {})))
 
 
 def index_page(tools):
@@ -391,15 +426,18 @@ def index_page(tools):
         'publisher': {'@type': 'Person', 'name': SITE['operator'], 'url': X_URL},
     })
     make_og(os.path.join(APP, 'og', 'site.png'), SITE['name'], '会社員の数字まわり・暮らしの計算ツール')
+    # 計算ではないツール(引用チェッカー)が公開されているときだけ、トップの説明に一文足す
+    extra = SITE.get('intro_extra', '') if any(t.get('kind') for t in live) else ''
+    intro = SITE['intro'] + extra
     body = f'''<main class="wrap" id="main">
   <section class="hero"><h1>{esc(SITE['name'])}</h1><p>{esc(SITE['tagline'])}</p>
-    <p>{esc(SITE['intro'])}</p>
+    <p>{esc(intro)}</p>
     <p class="privacy-note">🔒 どのツールも、入力した数字はこの端末の中だけで計算し、サーバーには送りません。</p></section>
   {sections}
 </main>
 '''
     # 公開ツールが0本のトップは中身がないので、検索に出さない
-    return (head(f"{SITE['name']}|会社員の仕事と暮らしの無料計算ツール集", SITE['tagline'] + SITE['intro'], BASE, '', f'{BASE}og/site.png', noindex=not live, extra=schema + '\n')
+    return (head(f"{SITE['name']}|会社員の仕事と暮らしの無料計算ツール集", SITE['tagline'] + intro, BASE, '', f'{BASE}og/site.png', noindex=not live, extra=schema + '\n')
             + body + foot(''))
 
 
@@ -410,15 +448,17 @@ def about_page():
   <p>{esc(SITE['name'])}は、個人の{esc(SITE['operator'])}(X: <a href="{X_URL}" rel="noopener" data-track="follow_click">@{SITE['x_handle']}</a>)が運営しています。AIを使った個人開発やLINEスタンプ、noteのことをXで書いています。ご連絡はXのDMでお願いします。</p>
   <h2>計算結果について</h2>
   <p>各ツールの計算結果は入力値にもとづく目安で、正確さを保証するものではありません。計算のしかたと前提は各ページに書いています。誤りに気づいた場合はお知らせください。</p>
+  <h2>照合結果について(引用チェッカー)</h2>
+  <p>引用チェッカーの結果は、「」の中身の文字が貼った原文にそのままあるかだけを示します。意味が合っているか、引用が著作権法上の条件を満たすか、出典が正しいかは判定しません。</p>
   <h2>入力した内容の扱い</h2>
-  <p>計算はすべてお使いのブラウザの中で行い、入力した数字をサーバーへ送ることはありません。ページのURLにも入力内容は含めません。</p>
+  <p>計算はすべてお使いのブラウザの中で行い、入力した数字をサーバーへ送ることはありません。ページのURLにも入力内容は含めません。引用チェッカーに貼った文章も同じで、ブラウザの中で照合するだけで、送信も保存もしません(アクセス解析には、照合した事実と「」の件数・不一致の件数の数字だけを送ります)。</p>
   <p>「この結果をXにポスト」を押したときだけ、結果の一文とページのURLがXの投稿画面に渡ります(楽天市場へのリンクを押したときの扱いは次の「紹介(アフィリエイト)リンク」をご覧ください)。投稿するかどうかと文面は、Xの画面で確認・編集できます。「結果をコピー」は、お使いの端末のクリップボードにコピーするだけです。</p>
   <h2>紹介(アフィリエイト)リンク</h2>
   <p>一部のページには、楽天アフィリエイトの紹介リンクがあり、「PR」と表示しています。リンク先で商品を購入されると、運営者に紹介料が入ることがあります。紹介料の有無は計算結果に影響しません。結果によって段階が変わるページでは、リンクの検索語に計算結果の数字(例: 洗濯機の「8kg」)が入ります。リンクを押したあとの楽天市場では、楽天のCookieが使われます。また、紹介リンクのあるページでは、楽天市場の商品(写真・商品名・価格)を表示するために、結果を表示すると自動で(リンクを押さなくても)、結果に応じた検索語(例: 「洗濯機 8kg」。入力した値と同じ数字になることがあります)か、ページごとに決まった検索語(例: 「学習タイマー」)を楽天の商品検索API(楽天ウェブサービス)に送ります。このとき、通常のWebの通信と同じく、IPアドレスやブラウザの種類、閲覧中のページのURLが楽天に届きます。詳しくは<a href="https://privacy.rakuten.co.jp/" rel="noopener">楽天グループのプライバシーポリシー</a>をご覧ください。</p>
   <h2>端末に保存する情報</h2>
-  <p>表示の設定(ライト/ダークモード)と、運営者が自分のアクセスを集計から外すための設定を、お使いのブラウザの中(localStorage)に保存することがあります。入力した数字は保存しません。</p>
+  <p>表示の設定(ライト/ダークモード)と、運営者が自分のアクセスを集計から外すための設定を、お使いのブラウザの中(localStorage)に保存することがあります。入力した数字や貼った文章は保存しません。</p>
   <h2>アクセス解析</h2>
-  <p>サイト改善のため、Googleアナリティクスを使っています。Cookieを使って閲覧ページなどの情報を匿名で集めますが、個人を特定する情報は含みません。ブラウザの設定でCookieを無効にできます。詳しくは<a href="https://policies.google.com/technologies/partner-sites?hl=ja" rel="noopener">Googleのポリシー</a>をご覧ください。結果や紹介リンクの欄が表示されたか、紹介リンクが押された回数も記録しますが、入力した値や計算結果の数字は送りません。</p>
+  <p>サイト改善のため、Googleアナリティクスを使っています。Cookieを使って閲覧ページなどの情報を匿名で集めますが、個人を特定する情報は含みません。ブラウザの設定でCookieを無効にできます。詳しくは<a href="https://policies.google.com/technologies/partner-sites?hl=ja" rel="noopener">Googleのポリシー</a>をご覧ください。結果や紹介リンクの欄が表示されたか、紹介リンクが押された回数も記録しますが、入力した値・計算結果の数字・貼った文章は送りません(引用チェッカーでは、「」の件数と不一致の件数の数字だけを送ります)。</p>
 </main>
 '''
     return head(f"運営者・プライバシーポリシー|{SITE['name']}", f"{SITE['name']}の運営者情報とプライバシーポリシー。",
@@ -431,7 +471,8 @@ def main():
     for t in tools:
         out = os.path.join(APP, t['slug'])
         write(os.path.join(out, 'index.html'), tool_page(t, tools, today))
-        shutil.copyfile(os.path.join(t['_dir'], 'calc.js'), os.path.join(out, 'calc.js'))
+        js = 'checker.js' if t.get('kind') == 'checker' else 'calc.js'
+        shutil.copyfile(os.path.join(t['_dir'], js), os.path.join(out, js))
     write(os.path.join(APP, 'index.html'), index_page(tools))
     write(os.path.join(APP, 'about', 'index.html'), about_page())
 

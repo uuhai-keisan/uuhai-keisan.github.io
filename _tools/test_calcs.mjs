@@ -10,6 +10,7 @@ let failed = 0, passed = 0;
 
 for (const slug of fs.readdirSync(root).sort()) {
   const dir = path.join(root, slug);
+  if (fs.existsSync(path.join(dir, 'checker.js'))) continue; // 引用チェッカーは test_checker.mjs で試す
   const testsPath = path.join(dir, 'tests.json');
   if (!fs.existsSync(testsPath)) { console.log(`NG ${slug}: tests.json がありません`); failed++; continue; }
   const sandbox = {};

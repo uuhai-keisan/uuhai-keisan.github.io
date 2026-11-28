@@ -25,6 +25,13 @@ _tools/                       build.py / test_calcs.mjs / check.py
 4. 公開するときは `"draft"` を消し、`updated` を実日付にして再ビルド → `python _tools/check.py`(--allow-drafts なし)がNG 0件
 5. push前に `gh api user -q .login` が `uuhai0625` であることを確認
 
+## 計算ではないツール(`kind: "checker"`、引用チェッカー)
+
+- `_src/tools/inyou-checker/` に `spec.json`(`kind: "checker"`、`category: "writing"`、`late: true`)と `checker.js`(照合の純粋関数 `CHECKER.compare` と画面の部分)。`calc.js`・`tests.json` は使わない
+- 試験は `node _tools/test_checker.mjs`(`test_calcs.mjs` は checker を飛ばす)。`check.py` は共有文の差し込み検査を checker だけ外している
+- 生成: `build.py` が `kind: checker` のとき、計算フォームの代わりに下書き・原文の欄と結果欄を出し、`checker.js` を読み込む。関連リンクは出さず、他ページの関連リンクにも入れない。フッターの注意文・faviconも専用
+- 「〜 計算ツール」で探される題材、という上の決まりの例外(文章を確かめるツール)。サイトの趣旨と検索意図が違うので、クリックはツール単位で別に見る
+
 ## 初回公開の手順(順番を守る)
 
 - 公開するツールの `draft` を外してビルドし、`check.py`(--allow-drafts なし)がNG 0件になってから最初のpushをする。「準備中」のトップを先に出さない(公開0本のトップは自動でnoindexになるが、それでも先に出さない)
@@ -50,5 +57,6 @@ _tools/                       build.py / test_calcs.mjs / check.py
 
 ## 計測(GA4、`assets/site.js`)
 
+- 引用チェッカー: `checker_run`(`quotes`=「」の件数、`mismatches`=不一致の件数。文章は送らない。カスタムディメンションへの登録は未)・`note_click`(ページ末尾のnote記事へのリンク)
 - calc_result(入力を書き換えて結果が出た)・result_view(操作後に結果が画面に入った、edited)・shop_view・cards_result(cards_count・cards_status)・affiliate_click(link_type=text/card)・share_click・copy_click・follow_click
 - localhost と `?no_ga=1` を付けて開いた端末では送らない。アフィリエイトのリンクは確認のために開かない(自分のクリックが記録される)
