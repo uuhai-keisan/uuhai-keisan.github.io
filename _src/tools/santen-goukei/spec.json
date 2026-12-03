@@ -206,5 +206,6 @@
       "note": "PERT法"
     }
   ],
+  "shop": {"text": "金額が決まったら、A4の見積書を作る: 見積書メーカー", "note": "同じ作者のツールです。無料(明細15行まで)、¥100(税込)の買い切り版もあります。", "url": "https://uuhai0625.github.io/mitsumorisho-maker/"},
   "share": "三点見積もりで{n}件の作業を合計したら期待値{e}{unit}"
 }
