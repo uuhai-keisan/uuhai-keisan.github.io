@@ -47,6 +47,10 @@ _tools/                       build.py / test_calcs.mjs / check.py
 - 新しい題材は「〜 計算ツール」で探される、自分の数字を入れないと答えが出ないものにする(答えが1つに決まる題材は表示が出てもクリックにならない)
 - `725e701dc9cb54dd9576d164875403d2.txt` はIndexNow(Bing)の鍵で消さない。ページを足す・大きく直したら、そのURLを `api.indexnow.org/indexnow` に送る(host・key・keyLocation・urlList)
 
+## 普通のリンク(spec.json の `shop.text`・`shop.url`・`shop.note`)
+
+結果の下に1行出す。`note` は任意で、リンクの下に小さく出る。計測は `shop_click`(ページは page_path で分ける)。
+
 ## 楽天(spec.json の `shop.rakuten`)
 
 - `links` は楽天アフィリエイトの公式「URLからリンク作成」(計測ID keisan)の出力をそのまま貼る。`<a>` の属性・URLは変えない(規約)。変えてよいのはリンクの文言だけ
