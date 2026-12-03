@@ -126,6 +126,9 @@ h2 { font-size: 20px; margin: 40px 0 12px; padding-left: 10px; border-left: 4px 
 .field { grid-column: span 6; margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
 .field-half { grid-column: span 3; }
 .field-third { grid-column: span 2; }
+/* spec.jsonのonly: 数え方(mode)で使わない欄を隠す */
+.calc-input:has([name="mode"][value="komuin"]:checked) .only-kaisha { display: none; }
+.calc-input:not(:has([name="mode"][value="komuin"]:checked)) .only-komuin { display: none; }
 .field-third label { font-size: 14px; }
 .field-third input { padding-left: 8px; padding-right: 8px; }
 @media (max-width: 359px) { .field-half { grid-column: span 6; } }

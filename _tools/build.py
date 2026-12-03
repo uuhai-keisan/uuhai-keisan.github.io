@@ -169,6 +169,8 @@ def foot(prefix, scripts=(), note='', disclaimer='計算結果は入力値にも
 def field_html(f):
     fid, label = f['id'], esc(f['label'])
     cls = 'field field-half' if f.get('half') else 'field field-third' if f.get('third') else 'field'
+    if f.get('only'):  # 「数え方」(mode)の選択に合う欄だけ出す(style.cssの:has)
+        cls += f' only-{f["only"]}'
     if f['type'] == 'select' and len(f['options']) <= 5 and f.get('control') != 'select':
         # 選択肢が少ない項目はボタン並び(中身はラジオボタンなので矢印キーでも選べる)
         opts = ''.join(
