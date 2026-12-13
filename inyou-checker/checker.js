@@ -5,7 +5,8 @@
   'use strict';
   const INVISIBLE = /[\s​-‏⁠­\u0085᠎﻿]+/g;
   const COMBINING = /[̀-゙゚ͯ︀-️]/;
-  const squeeze = (s) => String(s).normalize('NFC').replace(INVISIBLE, '');
+  // 先に見えない文字を消してから、NFCでそろえる(逆だと「か+見えない文字+濁点」が1文字にまとまらない)
+  const squeeze = (s) => String(s).replace(INVISIBLE, '').normalize('NFC');
   const cpLen = (s) => Array.from(s).length;
   const SHORT = 4;          // この字数以下は偶然の一致が多いので「短い」と注意する
   const MAX_DIFF = 400;     // 差分を出す引用の長さの上限(文字)
